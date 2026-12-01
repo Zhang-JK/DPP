@@ -41,7 +41,16 @@ void discord_voice_client::on_disconnect() {
 	/* If we've looped 5 or more times, abort the loop. */
 	if (terminating || times_looped >= 5) {
 		log(dpp::ll_warning, "Reached max loops whilst attempting to read from the websocket. Starting a full reconnection.");
-		owner->queue_work(1, reconnection_callback);
+		/* The full reconnection frees this client. When we got here from a websocket callback
+		 * (e.g. a 4006 close frame), the socket engine is still inside it and is about to
+		 * SSL_free() in ssl_connection::close(), so the pool must wait for it to return first.
+		 */
+		owner->queue_work(1, [engine = owner->socketengine.get(), ws_fd = sfd, callback = reconnection_callback] {
+			if (ws_fd != INVALID_SOCKET) {
+				engine->wait_for_dispatch(ws_fd);
+			}
+			callback();
+		});
 		return;
 	}
 	last_loop_time = current_time;
