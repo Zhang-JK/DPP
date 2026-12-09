@@ -32,8 +32,22 @@
 
 namespace dpp {
 
+namespace {
+
+/* Discord may send the voice endpoint with or without a ":port" suffix */
+std::string endpoint_host(const std::string &endpoint) {
+	return endpoint.substr(0, endpoint.find(':'));
+}
+
+std::string endpoint_port(const std::string &endpoint) {
+	const size_t colon = endpoint.find(':');
+	return colon == std::string::npos || colon + 1 == endpoint.length() ? "443" : endpoint.substr(colon + 1);
+}
+
+}
+
 discord_voice_client::discord_voice_client(dpp::cluster* _cluster, full_reconnection_callback_t _reconnection_callback, snowflake _channel_id, snowflake _server_id, const std::string &_token, const std::string &_session_id, const std::string &_host, bool enable_dave)
-	: websocket_client(_cluster, _host.substr(0, _host.find(':')), _host.substr(_host.find(':') + 1, _host.length()), "/?v=" + std::to_string(voice_protocol_version), OP_TEXT),
+	: websocket_client(_cluster, endpoint_host(_host), endpoint_port(_host), "/?v=" + std::to_string(voice_protocol_version), OP_TEXT),
 	connect_time(0),
 	mixer(std::make_unique<audio_mixer>()),
 	port(0),

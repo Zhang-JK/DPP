@@ -508,8 +508,11 @@ uint64_t discord_client::get_channel_count() {
 discord_client& discord_client::connect_voice(snowflake guild_id, snowflake channel_id, bool self_mute, bool self_deaf, bool enable_dave) {
 #ifdef HAVE_VOICE
 	std::unique_lock lock(voice_mutex);
-	if (connecting_voice_channels.find(guild_id) != connecting_voice_channels.end()) {
-		if (connecting_voice_channels[guild_id]->channel_id == channel_id) {
+	auto existing = connecting_voice_channels.find(guild_id);
+	if (existing != connecting_voice_channels.end()) {
+		const voiceconn& vc = *existing->second;
+		/* A ready but inactive voiceconn means connect() failed; nothing retries it, so replace it */
+		if (vc.channel_id == channel_id && (vc.is_active() || !vc.is_ready())) {
 			log(ll_debug, "Requested the bot connect to voice channel " + std::to_string(channel_id) + " on guild " + std::to_string(guild_id) + ", but it seems we are already on this VC");
 			return *this;
 		}
