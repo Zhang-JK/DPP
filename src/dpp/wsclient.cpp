@@ -181,7 +181,9 @@ bool websocket_client::handle_buffer(std::string& buffer)
 			log(ll_warning, "Received unhandled code: " + status[1]);
 			return false;
 		}
-	} else if (state == CONNECTED) {
+	}
+	/* Not "else": the server may send its first frames in the same read as the 101 response */
+	if (state == CONNECTED) {
 		/* Process packets until we can't (buffer will erase data until parseheader returns false) */
 		try {
 			while (this->parseheader(buffer)) { }
