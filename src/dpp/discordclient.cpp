@@ -623,7 +623,7 @@ voiceconn& voiceconn::request() {
 voiceconn& voiceconn::connect() {
 	if (this->is_ready() && !this->is_active()) {
 		try {
-			this->creator->log(ll_debug, "Connecting voice for guild " + std::to_string(this->guild_id) + " channel " + std::to_string(this->channel_id));
+			this->creator->log(ll_debug, "Connecting voice for guild " + std::to_string(this->guild_id) + " channel " + std::to_string(this->channel_id) + " endpoint " + this->websocket_hostname);
 			full_reconnection_callback_t reconnection_callback = [weak_this=weak_from_this()] {
 			if (std::shared_ptr<voiceconn> strong_this = weak_this.lock()) {
 				strong_this->request();
@@ -634,7 +634,7 @@ voiceconn& voiceconn::connect() {
 			this->voiceclient->run();
 		}
 		catch (std::exception &e) {
-			this->creator->log(ll_debug, "Can't connect to voice websocket (guild_id: " + std::to_string(this->guild_id) + ", channel_id: " + std::to_string(this->channel_id) + "): " + std::string(e.what()));
+			this->creator->log(ll_debug, "Can't connect to voice websocket (guild_id: " + std::to_string(this->guild_id) + ", channel_id: " + std::to_string(this->channel_id) + ", endpoint: " + this->websocket_hostname + "): " + std::string(e.what()));
 		}
 	}
 	return *this;
