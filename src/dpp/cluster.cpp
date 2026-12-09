@@ -237,15 +237,16 @@ void cluster::start(start_type return_after) {
 						old = shards[shard_id];
 					}
 					/* These values must be copied to the new connection
-					 * to attempt to resume it
+					 * to attempt to resume it. A failed full reconnection
+					 * leaves no old connection to resume from.
 					 */
-					auto seq_no = old->last_seq;
-					auto session_id = old->sessionid;
+					auto seq_no = old ? old->last_seq : 0;
+					auto session_id = old ? old->sessionid : std::string();
 					log(ll_info, "Reconnecting shard " + std::to_string(shard_id));
 					/* Make a new resumed connection based off the old one */
 					try {
 						std::unique_lock lk(shards_mutex);
-						if (shards[shard_id] != nullptr) {
+						if (old != nullptr) {
 							log(ll_trace, "Attempting resume...");
 							shards[shard_id] = nullptr;
 							shards[shard_id] = new discord_client(*old, seq_no, session_id);
@@ -265,10 +266,13 @@ void cluster::start(start_type return_after) {
 					catch (const std::exception& e) {
 						std::unique_lock lk(shards_mutex);
 						log(ll_info, "Exception when reconnecting shard " + std::to_string(shard_id) + ": " + std::string(e.what()));
+						/* If the new connection failed before the old one was deleted
+						 * (e.g. DNS failure in its constructor), keep the old one so the
+						 * next attempt can still resume the session.
+						 */
 						delete shards[shard_id];
-						delete old;
+						shards[shard_id] = old;
 						old = nullptr;
-						shards[shard_id] = nullptr;
 						add_reconnect(shard_id);
 					}
 					/* It is not possible to reconnect another shard within the same 5-second window,
