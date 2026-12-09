@@ -34,20 +34,44 @@ namespace dpp {
 
 namespace {
 
-/* Discord may send the voice endpoint with or without a ":port" suffix */
+/* Discord may send the voice endpoint as "host", "host:port" or with a scheme, path and/or query, e.g. "wss://host/path?x=y" */
+std::string endpoint_strip_scheme(const std::string &endpoint) {
+	const size_t scheme = endpoint.find("://");
+	return scheme == std::string::npos ? endpoint : endpoint.substr(scheme + 3);
+}
+
+std::string endpoint_authority(const std::string &endpoint) {
+	const std::string rest = endpoint_strip_scheme(endpoint);
+	return rest.substr(0, rest.find_first_of("/?"));
+}
+
+std::string endpoint_urlpath(const std::string &endpoint, int version) {
+	const std::string rest = endpoint_strip_scheme(endpoint);
+	const size_t start = rest.find_first_of("/?");
+	std::string path = start == std::string::npos ? "/" : rest.substr(start);
+	if (path[0] != '/') {
+		path = "/" + path;
+	}
+	const char sep = path.find('?') == std::string::npos ? '?' : (path.back() == '?' || path.back() == '&' ? '\0' : '&');
+	return path + (sep ? std::string(1, sep) : std::string()) + "v=" + std::to_string(version);
+}
+
 std::string endpoint_host(const std::string &endpoint) {
-	return endpoint.substr(0, endpoint.find(':'));
+	const std::string authority = endpoint_authority(endpoint);
+	return authority.substr(0, authority.find(':'));
 }
 
 std::string endpoint_port(const std::string &endpoint) {
-	const size_t colon = endpoint.find(':');
-	return colon == std::string::npos || colon + 1 == endpoint.length() ? "443" : endpoint.substr(colon + 1);
+	const std::string authority = endpoint_authority(endpoint);
+	const size_t colon = authority.find(':');
+	const std::string port = colon == std::string::npos ? "" : authority.substr(colon + 1);
+	return port.empty() || port.find_first_not_of("0123456789") != std::string::npos ? "443" : port;
 }
 
 }
 
 discord_voice_client::discord_voice_client(dpp::cluster* _cluster, full_reconnection_callback_t _reconnection_callback, snowflake _channel_id, snowflake _server_id, const std::string &_token, const std::string &_session_id, const std::string &_host, bool enable_dave)
-	: websocket_client(_cluster, endpoint_host(_host), endpoint_port(_host), "/?v=" + std::to_string(voice_protocol_version), OP_TEXT),
+	: websocket_client(_cluster, endpoint_host(_host), endpoint_port(_host), endpoint_urlpath(_host, voice_protocol_version), OP_TEXT),
 	connect_time(0),
 	mixer(std::make_unique<audio_mixer>()),
 	port(0),
